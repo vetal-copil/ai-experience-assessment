@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "snapshot": "tsx scripts/snapshot.ts",
     "import-bundle": "tsx scripts/import-bundle.ts",
-    "verify": "tsx scripts/verify.ts"
+    "verify": "tsx scripts/verify.ts",
+    "mock-api": "tsx scripts/mock-api.ts"
   },
   "dependencies": {
     "next": "^16.5.0",

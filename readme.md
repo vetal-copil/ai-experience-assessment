@@ -3,6 +3,12 @@
 Web app that builds the expected FootyScores API response and endpoint path for every football match of
 Paris 2024, exports them as JSON, and compares them with a tested API.
 
+![Match list with comparison results](docs/overview.png)
+
+![Inspecting a failed match: differences, expected response and source data](docs/inspect.png)
+
+*The screenshots show invented sample data and the mock API, not official results.*
+
 ## Run
 
 Requires Node.js 22.12 or newer.
@@ -56,7 +62,8 @@ These feeds are not a documented public API and may change.
 * Feeds are validated with zod (`src/lib/schema.ts`).
 * Source modes: live, snapshot, or live with snapshot fallback. The fallback replaces the whole dataset;
   sources are never mixed.
-* If any match fails to load, it is listed and export and comparison are disabled.
+* Export and comparison are disabled if the schedule does not list exactly 58 matches or any match fails to
+  load. Failed matches are listed.
 
 ## Ordering and determinism
 
@@ -122,6 +129,27 @@ match then keeps one scorer and a warning.
 Enter the tested API's base URL and select **Compare all**. For each match the server requests
 `baseUrl + endpoint` and compares the JSON: key order is ignored, array order matters. Results are pass,
 fail (with differing paths) or error (HTTP status, timeout, invalid JSON). Redirects are not followed.
+
+### Try it with the mock API
+
+There is a local stand-in for the tested API, built from `data/snapshot/` (run `npm run snapshot` first).
+
+```bash
+npm run mock-api   # terminal 1, http://localhost:4000
+npm run dev        # terminal 2, http://localhost:3000
+```
+
+In the app choose **Snapshot only**, select **Load and generate**, enter `http://localhost:4000` and select
+**Compare all**. The mock has three deliberate defects (the 2nd, 3rd and 4th match in output order: wrong
+score, missing city, HTTP 404), so the expected result is 55 passed, 2 failed, 1 error. It prints the
+affected endpoints on start.
+
+* `npm run mock-api -- --clean` serves every match without defects.
+* `npm run mock-api -- --template "/api/{code}"` matches a changed endpoint template.
+* `MOCK_PORT` changes the port. With `npm start`, set `COMPARE_ALLOWED_ORIGINS=http://localhost:4000`.
+
+The mock is generated from the same data as the expected values. It demonstrates the comparison; it says
+nothing about whether that data is correct.
 
 ## Testing status
 

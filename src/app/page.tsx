@@ -36,7 +36,9 @@ export default function Page() {
     () => (data && !invalid ? duplicates(data.matches.map((m) => buildEndpoint(template, m))) : []),
     [data, template, invalid],
   );
-  const complete = !!data && data.matches.length > 0 && data.errors.length === 0 && !invalid && repeated.length === 0;
+  // Reference data must cover the whole tournament, otherwise nothing is exported.
+  const complete =
+    !!data && data.scheduledCount === EXPECTED_MATCHES && data.errors.length === 0 && !invalid && repeated.length === 0;
 
   const visible = (data?.matches ?? []).filter((m) => {
     const text = `${m.expected.teams.home} ${m.expected.teams.away} ${m.expected.kickoff} ${m.expected.competition.round}`;
@@ -149,7 +151,7 @@ export default function Page() {
               {' '}source: {data.source}
             </p>
             {data.fallbackReason && <p className="warning">Using the snapshot because live loading failed: {data.fallbackReason}</p>}
-            {data.scheduledCount !== EXPECTED_MATCHES && <p className="warning">The tournament has {EXPECTED_MATCHES} matches; the schedule lists {data.scheduledCount}.</p>}
+            {data.scheduledCount !== EXPECTED_MATCHES && <p className="fail" role="alert">Export is disabled: the tournament has {EXPECTED_MATCHES} matches, but the schedule lists {data.scheduledCount}.</p>}
             {data.errors.length > 0 && (
               <div className="fail" role="alert">
                 <p>Export is disabled: {data.errors.length} matches failed to load.</p>
@@ -171,7 +173,7 @@ export default function Page() {
             </label>
             <button onClick={compare} disabled={!complete || !baseUrl || comparing}>{comparing ? 'Comparing…' : 'Compare all'}</button>
             {outcomes.length > 0 && (
-              <span role="status"><span className="pass">{count('pass')} passed</span>, <span className="fail">{count('fail')} failed</span>, <span className="err">{count('error')} errors</span></span>
+              <span role="status"><span className="pass">{count('pass')} passed</span>, <span className="fail">{count('fail')} failed</span>, <span className="err">{count('error')} {count('error') === 1 ? 'error' : 'errors'}</span></span>
             )}
             {compareError && <span className="fail" role="alert">{compareError}</span>}
           </div>

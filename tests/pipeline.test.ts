@@ -4,6 +4,7 @@ import { diffJson } from '../src/lib/compare';
 import { buildEndpoint, buildExport, DEFAULT_TEMPLATE, slugify, templateError } from '../src/lib/endpoint';
 import { buildExpected, parseMinute } from '../src/lib/expected';
 import { corrections, loadFrom } from '../src/lib/load';
+import { buildMockApi } from '../src/lib/mock';
 import { parseSchedule } from '../src/lib/normalize';
 import { CODE, detail, goal, schedule } from './fixtures';
 
@@ -170,5 +171,28 @@ describe('comparison', () => {
       'mismatch $.a', 'missing $.b[1]', 'missing $.c', 'unexpected $.d',
     ]);
     expect(diffJson({ a: 1, b: 2 }, { b: 2, a: 1 })).toEqual([]);
+  });
+});
+
+describe('mock API', () => {
+  const records = () => {
+    const { expected } = buildExpected(match(), detail());
+    return Array.from({ length: 5 }, (_, i) => ({ sourceId: `id-${i}`, gender: 'women' as const, expected, warnings: [] }));
+  };
+  const outcomes = (clean: boolean) => {
+    const matches = records();
+    const { responses } = buildMockApi(matches, '/m/{code}', clean);
+    return matches.map((m) => {
+      const body = responses.get(`/m/${m.sourceId}`);
+      return body ? (diffJson(m.expected, body).length ? 'fail' : 'pass') : 'error';
+    });
+  };
+
+  it('shows every outcome of the comparison', () => {
+    expect(outcomes(false)).toEqual(['pass', 'fail', 'fail', 'error', 'pass']);
+  });
+
+  it('passes everything in clean mode', () => {
+    expect(outcomes(true)).toEqual(Array(5).fill('pass'));
   });
 });

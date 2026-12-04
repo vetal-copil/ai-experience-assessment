@@ -9,24 +9,48 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 <!-- BEGIN:nextjs-agent-upgrade -->
+
 ## Next.js upgrade reminders
 
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
 
-## FootyScores project
+# FootyScores QA reference builder
 
-- This app generates expected match responses and configurable endpoint paths for Paris 2024 football. `example.json` defines the response body, not an actual API URL; do not treat the default endpoint template as an official API contract.
-- Keep the generated response compatible with `example.json`. Document and test any change to the mapping, endpoint template, or assumptions in `README.md`.
-- The official schedule and match-detail feeds are defined in `src/lib/feeds.ts`. Validate feed shapes with `src/lib/schema.ts`, and report missing or inconsistent data rather than inventing values.
-- Preserve deterministic ordering: matches by kickoff instant and then source code; goals by period, minute and feed sequence; players by feed order. Do not mix live and snapshot data within one dataset.
-- `data/corrections.json` contains explicitly sourced corrections to incomplete official feeds. Keep their provenance and warnings visible; do not silently alter or remove corrections.
-- Preserve the current `men` and `women` endpoint values unless the contract is explicitly changed. Duplicate endpoints and match-loading failures must remain visible and block export or comparison.
+Builds expected API responses and endpoint paths for the 58 football matches of Paris 2024
+(32 men, 26 women). QA tests compare these against the FootyScores API, so correctness and
+repeatability matter more than features. Details and assumptions are in `README.md`.
 
-## Validation
+## Commands
 
-- Use Node.js 22.12 or newer. Run `npm test` and `npm run typecheck` for relevant code changes; use `npm run build` for changes affecting the application build.
-- For feed or mapping changes, run `npm run verify` against `data/snapshot/`. Expect 58 matches: 32 men's and 26 women's. Investigate errors, duplicate endpoints and warnings; a successful exit does not mean there are no warnings.
-- `npm run snapshot` downloads and writes official feed files; do not refresh or overwrite the snapshot unless needed for the task. If the official site blocks scripted requests, use the browser import procedure documented in `README.md`.
-- Tests use fixtures. Snapshot verification checks completeness and internal consistency, not every field's correctness; spot-check actual matches when changing mapping logic, including shoot-outs and own goals.
+- `npm run dev`: app on http://localhost:3000
+- `npm test`, `npm run typecheck`, `npm run build`: run all three before finishing a change
+- `npm run snapshot`: download the official feeds into `data/snapshot/` (needs network)
+- `npm run verify`: check the snapshot for completeness, failures and duplicates
+- `npm run mock-api`: fake tested API on port 4000, built from the snapshot
+
+## Layout
+
+- `src/lib/schema.ts`: zod schemas for the feeds and the corrections file
+- `src/lib/normalize.ts`: which schedule entries are matches, and their order
+- `src/lib/expected.ts`: mapping from a match feed to the `example.json` structure
+- `src/lib/endpoint.ts`: endpoint template and export format
+- `src/lib/compare.ts`: JSON diff used by `/api/compare`
+- `src/app/`: UI and API routes
+- `tests/`: Vitest, with hand-written fixtures
+
+## Rules
+
+- `example.json` defines the response structure. Do not add, rename or remove keys.
+- Output must be deterministic: no timestamps or random values in the export; keep the
+  documented ordering.
+- Keep kickoff times in the venue's offset. Do not convert them to another time zone.
+- Never drop a match or a goal silently. Report it as skipped, an error or a warning.
+- Do not edit `data/snapshot/` by hand. Data from outside the official feeds goes only in
+  `data/corrections.json`, with a source URL.
+- Do not guess feed field names or codes. Check them in a real feed.
+- Tests must not use the network.
+- Keep the origin allow-list in `/api/compare`; it prevents SSRF.
+- When a behaviour or assumption changes, update `README.md` and the tests.
+- Do not upgrade dependencies unless asked.
