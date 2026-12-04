@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { detailUrl, liveReader, scheduleUrl, snapshotReader } from '../../../lib/feeds';
+import { corrections } from '../../../lib/load';
 import { CODE_PATTERN } from '../../../lib/normalize';
 import { scheduleSchema } from '../../../lib/schema';
 
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       urls: { schedule: scheduleUrl(), match: detailUrl(code) },
       scheduleEntry: scheduleSchema.parse(schedule).schedules.find((s) => s.code === code) ?? null,
+      correction: corrections[code] ?? null,
       matchFeed: detail,
     });
   } catch (error) {

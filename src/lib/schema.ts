@@ -119,3 +119,23 @@ export const detailSchema = z.looseObject({
     items: z.array(team).length(2),
   }),
 });
+
+/** data/corrections.json: goals that the official play-by-play lacks. Players are shirt numbers. */
+export const correctionsSchema = z.record(
+  z.string(),
+  z.strictObject({
+    reason: z.string(),
+    source: z.url(),
+    goals: z.array(
+      z.strictObject({
+        side: z.enum(['home', 'away']),
+        period: z.enum(['H1', 'H2', 'ET-H1', 'ET-H2']),
+        minute: z.number().int().positive(),
+        type: z.enum(['open_play', 'penalty', 'free_kick', 'own_goal']),
+        scorerBib: z.number().int(),
+        assistBib: z.number().int().optional(),
+      }),
+    ),
+  }),
+);
+export type Correction = z.infer<typeof correctionsSchema>[string];

@@ -1,7 +1,11 @@
+import correctionsFile from '../../data/corrections.json';
 import { buildExpected } from './expected';
 import { liveReader, snapshotReader, type Reader } from './feeds';
 import { parseSchedule } from './normalize';
+import { correctionsSchema } from './schema';
 import type { Dataset, MatchRecord } from './types';
+
+export const corrections = correctionsSchema.parse(correctionsFile);
 
 export async function mapLimit<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
@@ -25,7 +29,8 @@ export async function loadFrom(reader: Reader): Promise<Dataset> {
   // Results keep the schedule order regardless of which request finishes first.
   const records = await mapLimit(scheduled, 4, async (match): Promise<MatchRecord | null> => {
     try {
-      const { expected, warnings } = buildExpected(match, await reader.detail(match.code));
+      const raw = await reader.detail(match.code);
+      const { expected, warnings } = buildExpected(match, raw, corrections[match.code]);
       return { sourceId: match.code, gender: match.gender, expected, warnings };
     } catch (error) {
       errors.push({ code: match.code, message: message(error).slice(0, 300) });

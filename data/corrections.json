@@ -1,0 +1,23 @@
+{
+  "FBLMTEAM11------------GPA-000600--": {
+    "reason": "Score is 3:0 but the official play-by-play has only the 75th-minute goal",
+    "source": "https://ussoccer.com/stories/2024/07/us-olympic-mens-national-team-vs-guinea-score-result-highlights-goals-stats-standings-match-recap-paris-olympics",
+    "goals": [
+      {
+        "side": "home",
+        "period": "H1",
+        "minute": 14,
+        "type": "free_kick",
+        "scorerBib": 14
+      },
+      {
+        "side": "home",
+        "period": "H1",
+        "minute": 31,
+        "type": "open_play",
+        "scorerBib": 7,
+        "assistBib": 11
+      }
+    ]
+  }
+}

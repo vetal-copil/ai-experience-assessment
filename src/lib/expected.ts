@@ -1,4 +1,4 @@
-import { detailSchema, type FeedAction, type FeedPerson, type FeedTeam } from './schema';
+import { detailSchema, type Correction, type FeedAction, type FeedPerson, type FeedTeam } from './schema';
 import type { ExpectedMatch, GoalType, Lineup, Player, Scorer, ScheduleMatch } from './types';
 
 export const COMPETITION = { name: 'Olympic Games Paris 2024', season: '2024' };
@@ -66,9 +66,12 @@ function toLineup(t: FeedTeam, warnings: string[]): Lineup {
     });
   }
 
-  const head = t.teamCoaches?.find(
-    (c) => c.function?.functionCode === 'COACH' || /^head coach$/i.test(c.function?.description ?? ''),
-  );
+  const withRole = (code: string, description: RegExp) =>
+    t.teamCoaches?.find(
+      (c) => c.function?.functionCode === code || description.test(c.function?.description ?? ''),
+    );
+  // A stand-in coach counts only when no head coach is listed (Canada women).
+  const head = withRole('COACH', /^head coach$/i) ?? withRole('SI_COA', /^stand-in coach$/i);
   const formation = teamEntry(t, 'FORMATION') ?? null;
 
   if (startingXI.length !== 11) warnings.push(`${name}: ${startingXI.length} starters instead of 11`);
@@ -78,7 +81,7 @@ function toLineup(t: FeedTeam, warnings: string[]): Lineup {
   return { team: name, formation, coach: head ? personName(head.coach) : null, startingXI, bench };
 }
 
-export function buildExpected(match: ScheduleMatch, raw: unknown) {
+export function buildExpected(match: ScheduleMatch, raw: unknown, correction?: Correction) {
   const { results } = detailSchema.parse(raw);
   const warnings: string[] = [];
 
@@ -126,15 +129,9 @@ export function buildExpected(match: ScheduleMatch, raw: unknown) {
       goals.set(a.pbpa_id ?? `${period}-${a.pbpa_order}-${a.pbpa_When}`, { ...a, period });
     }
   }
-  const ordered = [...goals.values()].sort(
-    (a, b) =>
-      PERIOD_ORDER.indexOf(a.period) - PERIOD_ORDER.indexOf(b.period) ||
-      (a.pbpa_order ?? 0) - (b.pbpa_order ?? 0),
-  );
-
   const tally = { home: 0, away: 0 };
-  const scorers: Scorer[] = [];
-  for (const goal of ordered) {
+  const timed: { period: number; minute: number; order: number; scorer: Scorer }[] = [];
+  for (const goal of goals.values()) {
     const competitor = goal.competitors?.[0];
     const actingSide =
       competitor?.pbpc_code === home.teamCode ? 'home' : competitor?.pbpc_code === away.teamCode ? 'away' : null;
@@ -159,14 +156,66 @@ export function buildExpected(match: ScheduleMatch, raw: unknown) {
     if (!player) warnings.push(`goal at ${goal.pbpa_When}: scorer not found in lineups`);
     const assistName = lookup(assist?.pbpat_code);
 
-    scorers.push({
-      team: (credited === 'home' ? home : away).participant.name,
-      player: player ?? 'Unknown',
-      minute: parseMinute(goal.pbpa_When),
-      ...(assistName ? { assist: assistName } : {}),
-      type,
+    const minute = parseMinute(goal.pbpa_When);
+    timed.push({
+      period: PERIOD_ORDER.indexOf(goal.period),
+      minute: minute ?? 0,
+      order: goal.pbpa_order ?? 0,
+      scorer: {
+        team: (credited === 'home' ? home : away).participant.name,
+        player: player ?? 'Unknown',
+        minute,
+        ...(assistName ? { assist: assistName } : {}),
+        type,
+      },
     });
   }
+
+  // Corrections only fill a shortfall, so they stop applying if the feed is ever completed.
+  let added = 0;
+  for (const g of correction?.goals ?? []) {
+    const team = g.side === 'home' ? home : away;
+    const opponent = g.side === 'home' ? away : home;
+    const final = finalScore[g.side];
+    const present = timed.some((t) => t.scorer.team === team.participant.name && t.minute === g.minute);
+    if (present || final === null || tally[g.side] >= final) continue;
+
+    // Names still come from the official lineups; an own-goal scorer plays for the opponent.
+    const lineup = (g.type === 'own_goal' ? opponent : team).teamAthletes ?? [];
+    const byBib = (bib: number) => {
+      const found = lineup.find((a) => Number(a.bib) === bib);
+      return found ? personName(found.athlete) : undefined;
+    };
+    const player = byBib(g.scorerBib);
+    const assist = g.assistBib === undefined ? undefined : byBib(g.assistBib);
+    if (!player || (g.assistBib !== undefined && !assist)) {
+      warnings.push(`correction for minute ${g.minute}: shirt number not found in the lineup`);
+      continue;
+    }
+    tally[g.side] += 1;
+    added += 1;
+    timed.push({
+      period: PERIOD_ORDER.indexOf(g.period),
+      minute: g.minute,
+      order: 0,
+      scorer: {
+        team: team.participant.name,
+        player,
+        minute: g.minute,
+        ...(assist ? { assist } : {}),
+        type: g.type,
+      },
+    });
+  }
+  if (added) {
+    warnings.push(
+      `${added} goal(s) missing from the official play-by-play were added from data/corrections.json (source: ${correction!.source})`,
+    );
+  }
+  const scorers = timed
+    .sort((a, b) => a.period - b.period || a.minute - b.minute || a.order - b.order)
+    .map((t) => t.scorer);
+
   for (const side of ['home', 'away'] as const) {
     if (finalScore[side] !== null && finalScore[side] !== tally[side]) {
       warnings.push(`${side} score is ${finalScore[side]} but ${tally[side]} goal events were found`);

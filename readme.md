@@ -1,61 +1,130 @@
-# Take-Home Assignment
+# FootyScores QA reference builder
 
-You are working on a pipeline responsible for validating the API implementation of the FootyScores application. FootyScores provides football (soccer) match data through a public API.
+Web app that builds the expected FootyScores API response and endpoint path for every football match of
+Paris 2024, exports them as JSON, and compares them with a tested API.
 
-The goal of this task is to build a front-end tool that helps QA engineers generate and review the expected API endpoint for every football match played during the Paris 2024 Olympic Games. These generated endpoints will serve as reference values for automated tests validating the FootyScores API.
+## Run
 
-Use the official Olympic Games competition schedule as the source of truth for match data:  
-https://stacy.olympics.com/en/paris-2024/competition-schedule
+Requires Node.js 22.12 or newer.
 
-## Your task is to
+```bash
+npm install
+npm run snapshot   # recommended: save the official feeds to data/snapshot/
+npm run verify     # check the snapshot: 58 matches, no failures, no duplicate endpoints
+npm run dev        # http://localhost:3000
+```
 
-Design and implement a solution as either:
-- a web application, or
-- a Chrome extension, or
-- CLI
+Quality checks: `npm test`, `npm run typecheck`.
 
-The application should:
+Behind an HTTP proxy, Node ignores `HTTPS_PROXY` unless you also set `NODE_USE_ENV_PROXY=1` (recent Node versions).
 
-- retrieve and process match data from the official Olympic Games competition schedule
-- identify and include only football (soccer) matches
-- generate the expected API endpoint for each football match using the same structure as in `example.json`
-- display the parsed matches and generated endpoints in a clear user interface
-- allow the user to export the generated results in a machine-readable format suitable for automated testing
+### If the site refuses scripted requests
 
-Bonus:
-- run automated JSON comparison with the tested API
+1. Open https://stacy.olympics.com/en/paris-2024/competition-schedule in a browser.
+2. Paste `scripts/browser-snapshot.js` into the DevTools console. It downloads `footy-bundle.json`.
+3. Run `npm run import-bundle -- path/to/footy-bundle.json`, then `npm run verify`.
 
-## Acceptance Criteria
+## Deploy
 
-### Functionality
-- The solution is accessible through a user interface.
-- A user can trigger data loading and endpoint generation through the UI.
-- The application displays a list of football matches together with their generated API endpoints.
-- The user can export the generated output as JSON.
+**Node server**
 
-### Data Source
-- Match data is derived from the official Olympic Games competition schedule for Paris 2024.
-- The application correctly identifies and processes only football (soccer) matches.
+```bash
+npm ci && npm run build
+COMPARE_ALLOWED_ORIGINS=https://api.example.com npm start
+```
 
-### Endpoint Generation
-- Each generated endpoint follows a consistent and well-defined structure, exactly the same as in `example.json`.
-- The endpoint uniquely represents a single football match.
-- All matches in the schedule are covered with no duplicates or omissions.
+**Vercel:** import the repository (no extra configuration) and set `COMPARE_ALLOWED_ORIGINS`.
+Commit `data/snapshot/` first, so the app still works if the host cannot reach the feeds.
+Loading 59 feeds must fit within the function time limit of your plan.
 
-### Deterministic Output
-- Given the same input data, the application always produces the same output.
-- The default output order is predictable and documented, for example sorted by date and kickoff time.
+| Variable | Meaning |
+| --- | --- |
+| `COMPARE_ALLOWED_ORIGINS` | Comma-separated origins the comparison may call. Required in production. In `npm run dev`, localhost is allowed when unset. |
 
-### User Experience
-- The UI clearly communicates loading, empty, and error states.
-- Generated results are easy to review visually.
-- Users can inspect the match data used to build each endpoint.
+## How data is retrieved and parsed
 
-## Submission Requirements
+The schedule page is a JavaScript app, so the app reads the JSON feeds behind it instead of scraping HTML.
+These feeds are not a documented public API and may change.
 
-Please create a repository containing your solution and include clear instructions on how to install, run, and deploy the code. You may submit your work by sharing a GitHub repository link or by providing the solution as a zipped archive.
+| Feed | Used for |
+| --- | --- |
+| `/OG2024/data/SCH_StartList~comp=OG2024~disc=FBL~lang=ENG.json` | List of matches, kickoff time |
+| `/OG2024/data/RES_ByRSC_H2H~comp=OG2024~disc=FBL~rscResult={code}~lang=ENG.json` | Score, goals, lineups, venue, round |
 
-In your documentation, please also specify:
-- how data is retrieved and parsed
-- how endpoint ordering is determined
-- any assumptions made regarding missing or inconsistent schedule data
+* Only codes starting with `FBL[MW]TEAM11` and having two named teams are matches. Other entries, such as
+  victory ceremonies, are skipped and listed in the UI with the reason.
+* Feeds are validated with zod (`src/lib/schema.ts`).
+* Source modes: live, snapshot, or live with snapshot fallback. The fallback replaces the whole dataset;
+  sources are never mixed.
+* If any match fails to load, it is listed and export and comparison are disabled.
+
+## Ordering and determinism
+
+Matches are sorted by kickoff instant ascending, then by match code ascending. Goals are sorted by period,
+minute and feed sequence number; players by feed order. The export has no timestamps, so the same input and
+endpoint template give the same bytes.
+
+## Endpoint and export format
+
+`example.json` is a response body and defines no URL. **Assumption:** the endpoint path is
+
+```
+/api/v1/matches/{date}/{gender}/{home}-vs-{away}
+```
+
+The template can be changed in the UI (`{date} {gender} {home} {away} {code}`); duplicate results block export.
+
+```json
+{
+  "competition": "Olympic Games Paris 2024 - Football",
+  "endpointTemplate": "...",
+  "ordering": "...",
+  "matchCount": 58,
+  "matches": [{ "sourceId": "...", "endpoint": "...", "expected": { "...": "same structure as example.json" } }]
+}
+```
+
+## Assumptions about missing or inconsistent data
+
+| Topic | Rule |
+| --- | --- |
+| `competition` | name `Olympic Games Paris 2024`, season `2024`, round from the feed (it includes Men's/Women's) |
+| `kickoff` | Scheduled start from the schedule feed with its original offset. A different time in the match feed raises a warning |
+| `status` | `FT`, `AET` (extra time) or `PEN` (shoot-out). Any other source status is passed through with a warning |
+| `score` | Final score including extra time, excluding the shoot-out. `example.json` has no field for shoot-out results |
+| `minute` | Stoppage time is added: `45' +1` becomes `46`. This can equal a second-half minute |
+| Goal `type` | `open_play`, `penalty`, `free_kick`, `own_goal`. The last two extend the values in the example. **Headers cannot be detected**, so a headed goal is `open_play` |
+| Own goals | `team` is the side credited with the goal; `player` is who scored it |
+| `assist` | Omitted when there is none, as in the example |
+| Names | Given name plus family name |
+| `coach` | Head coach; if none is listed, the stand-in coach (Canada women) |
+| `position` | The feed's `GK`/`DF`/`MF`/`FW`, not detailed roles such as `RB` |
+| `venue.city` | Text after the last comma of the location, otherwise a fixed venue list, otherwise `null` |
+| Missing values | `null` (or `Unknown` for an unidentified scorer) with a warning shown in the UI |
+
+A warning is also raised when goal events do not add up to the final score or a team does not have 11 starters.
+
+## Corrections to the official data
+
+`data/corrections.json` fills goals that the official play-by-play lacks. It is the only data not taken from
+the official feeds, and each use raises a warning with the source link.
+
+| Match | Problem | Added | Source |
+| --- | --- | --- | --- |
+| USA 3:0 Guinea (`GPA-000600`, men) | Only the 75' goal is in the play-by-play | 14' free kick, 31' with assist | U.S. Soccer match report |
+
+Players are referenced by shirt number, so names still come from the official lineups. A correction applies
+only while the feed has fewer goals than the score. To use official data alone, set the file to `{}`; the
+match then keeps one scorer and a warning.
+
+## API comparison
+
+Enter the tested API's base URL and select **Compare all**. For each match the server requests
+`baseUrl + endpoint` and compares the JSON: key order is ignored, array order matters. Results are pass,
+fail (with differing paths) or error (HTTP status, timeout, invalid JSON). Redirects are not followed.
+
+## Testing status
+
+Unit tests use hand-written fixtures that follow the feed structure (`tests/fixtures.ts`). `npm run verify`
+checks completeness and internal consistency of the official data, not the correctness of every field:
+spot-check several matches, including one with a shoot-out and one with an own goal.

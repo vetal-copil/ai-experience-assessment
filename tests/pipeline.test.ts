@@ -3,7 +3,7 @@ import example from '../example.json';
 import { diffJson } from '../src/lib/compare';
 import { buildEndpoint, buildExport, DEFAULT_TEMPLATE, slugify, templateError } from '../src/lib/endpoint';
 import { buildExpected, parseMinute } from '../src/lib/expected';
-import { loadFrom } from '../src/lib/load';
+import { corrections, loadFrom } from '../src/lib/load';
 import { parseSchedule } from '../src/lib/normalize';
 import { CODE, detail, goal, schedule } from './fixtures';
 
@@ -69,6 +69,49 @@ describe('expected response', () => {
     const raw = detail();
     raw.results.playByPlay.pop();
     expect(buildExpected(match(), raw).warnings.join()).toContain('goal events');
+  });
+
+  it('uses a stand-in coach only when there is no head coach', () => {
+    const raw = detail();
+    for (const team of raw.results.items) {
+      team.teamCoaches = [
+        { function: { functionCode: 'SI_COA', description: 'Stand-in Coach' }, coach: { givenName: 'Sam', familyName: 'Standin' } },
+      ];
+    }
+    const { expected, warnings } = buildExpected(match(), raw);
+    expect(expected.lineups.home.coach).toBe('Sam Standin');
+    expect(warnings).toEqual([]);
+  });
+
+  const correction = {
+    reason: 'test',
+    source: 'https://example.com/report',
+    goals: [
+      { side: 'home' as const, period: 'H1' as const, minute: 14, type: 'free_kick' as const, scorerBib: 9, assistBib: 7 },
+    ],
+  };
+
+  it('fills a missing goal from a correction, in time order, and says so', () => {
+    const raw = detail();
+    const firstHalf = raw.results.playByPlay[1];
+    firstHalf.actions = firstHalf.actions.filter((a) => a.pbpa_When === "1'"); // drop the home goal
+    const { expected, warnings } = buildExpected(match(), raw, correction);
+    expect(expected.scorers.map((s) => s.minute)).toEqual([1, 14, 58, 65, 98]);
+    expect(expected.scorers[1]).toEqual({
+      team: 'Australia', player: 'Player a9', minute: 14, assist: 'Player a7', type: 'free_kick',
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('https://example.com/report');
+  });
+
+  it('ignores a correction when the feed is already complete', () => {
+    const { expected, warnings } = buildExpected(match(), detail(), correction);
+    expect(expected.scorers).toHaveLength(5);
+    expect(warnings).toEqual([]);
+  });
+
+  it('has a valid corrections file', () => {
+    expect(Object.keys(corrections)).toContain('FBLMTEAM11------------GPA-000600--');
   });
 
   it('uses no key that example.json lacks', () => {
