@@ -1,0 +1,32 @@
+:root { --bg: #f6f7f9; --card: #fff; --text: #17202a; --muted: #5d6b7a; --line: #dde2e8; --accent: #0b5cad;
+  --ok: #1b7f3b; --bad: #b42318; --warn: #8a5a00; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #11161c; --card: #1a212a; --text: #e8edf2; --muted: #9aa8b6; --line: #2d3743; --accent: #6cb0f5;
+    --ok: #62c882; --bad: #ff8a80; --warn: #e5b45a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { margin: 0 0 4px; font-size: 22px; }
+p { margin: 4px 0; }
+.muted { color: var(--muted); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+input, select, button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 10px; }
+input.wide { width: min(440px, 80vw); }
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--card); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.error { border-color: var(--bad); color: var(--bad); }
+.notice { border-color: var(--warn); color: var(--warn); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+code, pre { font: 12px/1.5 ui-monospace, Menlo, monospace; }
+pre { margin: 8px 0 0; padding: 10px; max-height: 380px; overflow: auto; background: var(--bg); border-radius: 6px; }
+.columns { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.columns > div { min-width: 0; }
+.pass { color: var(--ok); } .fail, .err { color: var(--bad); } .warning { color: var(--warn); }
